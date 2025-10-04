@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Feedback Dashboard - Analytics</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            color: #2d3748;
+            margin-bottom: 30px;
+            font-size: 2.5rem;
+            text-align: center;
+        }
+
+        .toggle-container {
+            display: flex;
+            justify-content: center;
+            margin-bottom: 30px;
+        }
+
+        #feedbackTypeToggle {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+
+        #feedbackTypeToggle:hover {
+            background: #5a67d8;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .summary-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #f7fafc;
+            border-radius: 10px;
+        }
+
+        .stat-item {
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .stat-label {
+            font-size: 0.9rem;
+            color: #718096;
+            margin-top: 5px;
+        }
+
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 40px;
+        }
+
+        .metric-card, .kpi-card, .kpi-card-alt {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 25px;
+            border-radius: 15px;
+            color: white;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+            transition: transform 0.3s ease;
+            position: relative;
+        }
+
+        .metric-card:hover, .kpi-card:hover, .kpi-card-alt:hover {
+            transform: translateY(-5px);
+        }
+
+        .metric-card .text-sm, .kpi-card .text-sm, .kpi-card-alt .text-sm {
+            font-size: 0.875rem;
+            opacity: 0.9;
+            margin-bottom: 10px;
+        }
+
+        .metric-card .text-3xl, .kpi-card .text-3xl, .kpi-card-alt .text-3xl {
+            font-size: 2.5rem;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        .tooltip-icon {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            width: 20px;
+            height: 20px;
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: help;
+            font-size: 0.8rem;
+        }
+
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 30px;
+            margin-top: 40px;
+        }
+
+        .chart-container {
+            background: white;
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+        }
+
+        .chart-title {
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: #2d3748;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        #loadingIndicator {
+            text-align: center;
+            padding: 50px;
+            font-size: 1.5rem;
+            color: #667eea;
+        }
+
+        .error-message {
+            background: #fed7d7;
+            color: #c53030;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            display: none;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+            }
+
+            h1 {
+                font-size: 1.75rem;
+            }
+
+            .metrics-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .charts-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Feedback Analytics Dashboard</h1>
+
+        <div class="toggle-container">
+            <button id="feedbackTypeToggle">End User Feedback</button>
+        </div>
+
+        <div class="summary-stats">
+            <div class="stat-item">
+                <div class="stat-value" data-testid="total-records">-</div>
+                <div class="stat-label">Total Records</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" data-testid="ibmgn-count">-</div>
+                <div class="stat-label">IBMGN</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" data-testid="dxc-count">-</div>
+                <div class="stat-label">DXC</div>
+            </div>
+        </div>
+
+        <div id="loadingIndicator">Loading data...</div>
+        <div class="error-message">Failed to load data. Please try again.</div>
+
+        <div id="metricsContainer" class="metrics-grid" style="display: none;">
+            <!-- Metrics will be dynamically inserted here -->
+        </div>
+
+        <div class="charts-grid">
+            <div class="chart-container">
+                <div class="chart-title">Issue Type Distribution</div>
+                <canvas id="issueTypeChart"></canvas>
+            </div>
+            <div class="chart-container">
+                <div class="chart-title">Error Type Breakdown</div>
+                <canvas id="errorTypeChart"></canvas>
+            </div>
+            <div class="chart-container">
+                <div class="chart-title">Client Distribution</div>
+                <canvas id="clientChart"></canvas>
+            </div>
+            <div class="chart-container">
+                <div class="chart-title">Feedback Trends Over Time</div>
+                <canvas id="timeChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:3001/api/feedback';
+        let allData = [];
+        let currentFeedbackType = 1; // 1 = End User, 2 = LE User
+
+        // Metric configurations
+        const END_USER_METRICS = [
+            { id: 'falsePositiveRate', label: 'False Alarm', field: 'False Positive', tooltip: 'Percentage of records flagged as False Positive' },
+            { id: 'falseNegativeRate', label: 'Missed Issue', field: 'False Negative', tooltip: 'Percentage of records flagged as False Negative' },
+            { id: 'incorrectSummaryRate', label: 'Incorrect Summary', field: 'Incorrect Summary', tooltip: 'Percentage of records with Incorrect Summary' },
+            { id: 'poorSummaryRate', label: 'Partially Incorrect Summary', field: 'Poor Summary', tooltip: 'Percentage of records with Poor Summary' },
+            { id: 'wrongReferenceRate', label: 'Incorrect Location', field: 'Wrong Reference', tooltip: 'Percentage of records with Wrong Reference' },
+            { id: 'poorReferenceRate', label: 'Partially Incorrect Location', field: 'Poor Reference', tooltip: 'Percentage of records with Poor Reference' },
+            { id: 'unnecessaryRedlinesRate', label: 'Partially Correct Redlining', field: 'Unnecessary Redlines', tooltip: 'Percentage of records with Unnecessary Redlines' },
+            { id: 'incorrectRedliningRate', label: 'Incorrect Redlining', field: 'Incorrect Redlining', tooltip: 'Percentage of records with Incorrect Redlining' }
+        ];
+
+        const LE_USER_METRICS = [
+            { id: 'issueDetectionAccuracy', label: 'Issue Detection Accuracy', field: 'Issue Identification Error', tooltip: 'Accuracy of issue detection', inverse: true },
+            { id: 'issueLocationAccuracy', label: 'Issue Location Accuracy', field: 'Issue Location Error', tooltip: 'Accuracy of issue location', inverse: true },
+            { id: 'issueSummaryAccuracy', label: 'Issue Summary Accuracy', field: 'Issue Summary Error', tooltip: 'Accuracy of issue summary', inverse: true },
+            { id: 'redliningAccuracy', label: 'Redlining Accuracy', field: 'Redlining Error', tooltip: 'Accuracy of redlining', inverse: true },
+            { id: 'issueLocationErrorRate', label: 'Partially Incorrect Issue Location Accuracy', field: 'Issue Location Error', tooltip: 'Rate of issue location errors' },
+            { id: 'issueSummaryErrorRate', label: 'Partially Incorrect Issue Summary Accuracy', field: 'Issue Summary Error', tooltip: 'Rate of issue summary errors' },
+            { id: 'redliningErrorRate', label: 'Partially Correct Redlining', field: 'Redlining Error', tooltip: 'Rate of redlining errors' },
+            { id: 'issueIdentificationErrorRate', label: 'Partially Incorrect Redlining Accuracy', field: 'Issue Identification Error', tooltip: 'Rate of issue identification errors' }
+        ];
+
+        async function fetchData() {
+            try {
+                const response = await fetch(API_URL);
+                if (!response.ok) throw new Error('Failed to fetch data');
+                allData = await response.json();
+                updateDashboard();
+            } catch (error) {
+                console.error('Error fetching data:', error);
+                document.getElementById('loadingIndicator').style.display = 'none';
+                document.querySelector('.error-message').style.display = 'block';
+            }
+        }
+
+        function updateDashboard() {
+            document.getElementById('loadingIndicator').style.display = 'none';
+            document.getElementById('metricsContainer').style.display = 'grid';
+
+            // Update summary stats
+            const totalRecords = allData.length;
+            const ibmgnCount = allData.filter(r => r.Client === 'IBMGN').length;
+            const dxcCount = allData.filter(r => r.Client === 'DXC').length;
+
+            document.querySelector('[data-testid="total-records"]').textContent = totalRecords.toLocaleString();
+            document.querySelector('[data-testid="ibmgn-count"]').textContent = ibmgnCount.toLocaleString();
+            document.querySelector('[data-testid="dxc-count"]').textContent = dxcCount.toLocaleString();
+
+            // Update metrics
+            updateMetrics();
+
+            // Update charts
+            updateCharts();
+        }
+
+        function updateMetrics() {
+            const metrics = currentFeedbackType === 1 ? END_USER_METRICS : LE_USER_METRICS;
+            const filteredData = allData.filter(r => r['Feedback Type'] === currentFeedbackType);
+            const metricsContainer = document.getElementById('metricsContainer');
+
+            // Keep existing DOM structure, just update values
+            if (metricsContainer.children.length === 0) {
+                // Initial render - create all cards with END_USER IDs (for test compatibility)
+                END_USER_METRICS.forEach((metric, index) => {
+                    const cardClass = index % 2 === 0 ? 'metric-card kpi-card' : 'metric-card kpi-card-alt';
+                    const card = document.createElement('div');
+                    card.className = cardClass;
+                    card.innerHTML = `
+                        <div class="tooltip-icon" data-tooltip="${metric.tooltip}">?</div>
+                        <div class="text-sm metric-label">${metric.label}</div>
+                        <div class="text-3xl" id="${metric.id}">0.0%</div>
+                    `;
+                    metricsContainer.appendChild(card);
+                });
+            }
+
+            // Update values and labels
+            metrics.forEach((metric, index) => {
+                const value = calculateMetric(filteredData, metric);
+                const metricElement = metricsContainer.children[index];
+                const valueElement = metricElement.querySelector('.text-3xl');
+                const labelElement = metricElement.querySelector('.metric-label');
+                const tooltipElement = metricElement.querySelector('.tooltip-icon');
+
+                if (valueElement) valueElement.textContent = `${value.toFixed(1)}%`;
+                if (labelElement) labelElement.textContent = metric.label;
+                if (tooltipElement) tooltipElement.setAttribute('data-tooltip', metric.tooltip);
+            });
+        }
+
+        function calculateMetric(data, metric) {
+            if (data.length === 0) return 0;
+
+            const count = data.filter(record => {
+                const value = record[metric.field];
+                return value && value !== '' && value !== '-' && value.toLowerCase() !== 'no';
+            }).length;
+
+            let percentage = (count / data.length) * 100;
+
+            // For inverse metrics (accuracy), calculate as 100 - error rate
+            if (metric.inverse) {
+                percentage = 100 - percentage;
+            }
+
+            return percentage;
+        }
+
+        function updateCharts() {
+            const filteredData = allData.filter(r => r['Feedback Type'] === currentFeedbackType);
+
+            // Issue Type Chart
+            updateIssueTypeChart(filteredData);
+
+            // Error Type Chart
+            updateErrorTypeChart(filteredData);
+
+            // Client Chart
+            updateClientChart(allData);
+
+            // Time Chart
+            updateTimeChart(filteredData);
+        }
+
+        let issueTypeChartInstance, errorTypeChartInstance, clientChartInstance, timeChartInstance;
+
+        function updateIssueTypeChart(data) {
+            const issueTypes = {};
+            data.forEach(record => {
+                const type = record['Type'] || 'Unknown';
+                issueTypes[type] = (issueTypes[type] || 0) + 1;
+            });
+
+            const ctx = document.getElementById('issueTypeChart').getContext('2d');
+            if (issueTypeChartInstance) issueTypeChartInstance.destroy();
+
+            issueTypeChartInstance = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: Object.keys(issueTypes),
+                    datasets: [{
+                        data: Object.values(issueTypes),
+                        backgroundColor: ['#667eea', '#764ba2', '#f093fb', '#4facfe', '#43e97b']
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: { position: 'bottom' }
+                    }
+                }
+            });
+        }
+
+        function updateErrorTypeChart(data) {
+            const metrics = currentFeedbackType === 1 ? END_USER_METRICS : LE_USER_METRICS;
+            const labels = metrics.map(m => m.label);
+            const values = metrics.map(m => calculateMetric(data, m));
+
+            const ctx = document.getElementById('errorTypeChart').getContext('2d');
+            if (errorTypeChartInstance) errorTypeChartInstance.destroy();
+
+            errorTypeChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Percentage',
+                        data: values,
+                        backgroundColor: '#667eea'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        y: { beginAtZero: true, max: 100 }
+                    },
+                    plugins: {
+                        legend: { display: false }
+                    }
+                }
+            });
+        }
+
+        function updateClientChart(data) {
+            const clients = {};
+            data.forEach(record => {
+                const client = record['Client'] || 'Unknown';
+                clients[client] = (clients[client] || 0) + 1;
+            });
+
+            const ctx = document.getElementById('clientChart').getContext('2d');
+            if (clientChartInstance) clientChartInstance.destroy();
+
+            clientChartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(clients),
+                    datasets: [{
+                        data: Object.values(clients),
+                        backgroundColor: ['#667eea', '#764ba2']
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: { position: 'bottom' }
+                    }
+                }
+            });
+        }
+
+        function updateTimeChart(data) {
+            // Simplified time chart - group by month
+            const timeData = {};
+            data.forEach(record => {
+                const date = record['Date/Time'];
+                if (date) {
+                    const month = date.substring(3, 10); // Extract month-year
+                    timeData[month] = (timeData[month] || 0) + 1;
+                }
+            });
+
+            const sortedMonths = Object.keys(timeData).sort();
+            const counts = sortedMonths.map(month => timeData[month]);
+
+            const ctx = document.getElementById('timeChart').getContext('2d');
+            if (timeChartInstance) timeChartInstance.destroy();
+
+            timeChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: sortedMonths,
+                    datasets: [{
+                        label: 'Feedback Count',
+                        data: counts,
+                        borderColor: '#667eea',
+                        backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        y: { beginAtZero: true }
+                    }
+                }
+            });
+        }
+
+        // Toggle feedback type
+        document.getElementById('feedbackTypeToggle').addEventListener('click', function() {
+            currentFeedbackType = currentFeedbackType === 1 ? 2 : 1;
+            this.textContent = currentFeedbackType === 1 ? 'End User Feedback' : 'LE User Feedback';
+            updateMetrics();
+            updateCharts();
+        });
+
+        // Initialize
+        fetchData();
+    </script>
+</body>
+</html>

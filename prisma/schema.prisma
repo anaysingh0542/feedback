@@ -1,0 +1,136 @@
+/**
+ * FEEDBACK ANALYTICS DATABASE SCHEMA
+ *
+ * This Prisma schema defines the database structure for the feedback analytics system.
+ *
+ * ARCHITECTURE OVERVIEW:
+ * - PostgreSQL database for reliability and performance
+ * - Multi-tenant design supporting multiple clients (DXC, IBMGN)
+ * - Comprehensive error classification fields for detailed analytics
+ * - Scalable design supporting future client expansion
+ *
+ * TENANT MODEL:
+ * - Stores client configuration and API credentials
+ * - Enables multi-tenant data isolation
+ * - Supports automated data refresh from external systems
+ *
+ * FEEDBACK RECORD MODEL:
+ * - Core feedback metadata (user, document, timestamps)
+ * - Dual error classification system:
+ *   * End User errors (system performance metrics)
+ *   * LE User errors (human reviewer accuracy metrics)
+ * - Flexible string fields to accommodate varying data formats
+ *
+ * DATA INTEGRITY:
+ * - Foreign key constraints ensure data consistency
+ * - Nullable fields support incremental data imports
+ * - Auto-incrementing IDs for reliable record ordering
+ *
+ * @version 1.0.0
+ * @author Technical Architecture Team
+ * @since 2024
+ */
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/**
+ * TENANT MODEL
+ *
+ * Represents client organizations that provide feedback data.
+ * Supports multi-tenant architecture with isolated data access.
+ *
+ * CURRENT TENANTS:
+ * - DXC: Enterprise client with end-user and LE user feedback
+ * - IBMGN: Enterprise client with end-user and LE user feedback
+ *
+ * SECURITY CONSIDERATIONS:
+ * - API credentials stored securely for automated data sync
+ * - Each tenant's data is logically separated via tenantId
+ */
+model Tenant {
+  id               String   @id @default(cuid())      // Unique tenant identifier
+  name             String                             // Display name (DXC, IBMGN)
+  apiBaseUrl       String                             // External API endpoint for data sync
+  clientId         String                             // OAuth/API client identifier
+  clientSecret     String                             // Secure API credentials
+  createdAt        DateTime @default(now())           // Tenant creation timestamp
+  updatedAt        DateTime @updatedAt                // Last modification timestamp
+
+  // Relationship: One tenant has many feedback records
+  feedbackRecords  FeedbackRecord[]
+}
+
+/**
+ * FEEDBACK RECORD MODEL
+ *
+ * Core entity storing all feedback data with comprehensive error classification.
+ *
+ * FEEDBACK TYPES:
+ * - Type 1 (End User): Feedback on system performance from end-users
+ * - Type 2 (LE User): Feedback on human reviewer accuracy from Legal Engineers
+ *
+ * ERROR CLASSIFICATION DESIGN:
+ * - Separate error fields for each feedback type
+ * - String fields to accommodate various error formats and descriptions
+ * - Nullable fields for flexible data import from diverse sources
+ *
+ * ANALYTICS SUPPORT:
+ * - All fields optimized for aggregation and filtering
+ * - Frontend-compatible naming convention for direct API consumption
+ * - Golden set fields for accuracy benchmarking
+ */
+model FeedbackRecord {
+  // PRIMARY KEY AND RELATIONSHIPS
+  id                        Int     @id @default(autoincrement())  // Auto-incrementing primary key
+  tenant                    Tenant  @relation(fields: [tenantId], references: [id])  // Tenant relationship
+  tenantId                  String                                 // Foreign key to tenant
+
+  // FEEDBACK CLASSIFICATION
+  feedbackType              Int     @default(1)                    // 1 = End User, 2 = LE User
+
+  // CORE FEEDBACK METADATA
+  // These fields contain the basic information about each feedback entry
+  cdrId                     String?                                // Contract Document Review ID
+  docName                   String?                                // Source document filename
+  user                      String?                                // User who provided feedback
+  dateTime                  String?                                // Feedback submission timestamp
+  type                      String?                                // Feedback category/classification
+  issueName                 String?                                // Name of identified issue
+  coreConditional           String?                                // Issue classification (Core/Conditional)
+  issueOrNonIssue           String?                                // Issue validation status
+  feedbackSentiment         String?                                // User sentiment (Thumbs Up/Down)
+  prompt                    String?                                // AI prompt used for processing
+
+  // LE USER ERROR FIELDS (Type 2 Feedback)
+  // These fields track errors made by Legal Engineers during manual review
+  // Used to calculate LE User accuracy metrics and identify training needs
+  issueIdentificationError  String?                                // Failed to identify actual issues
+  issueLocationError        String?                                // Incorrect issue location identification
+  issueSummaryError         String?                                // Poor or incorrect issue summaries
+  redliningError            String?                                // Markup and redlining accuracy errors
+
+  // END USER ERROR FIELDS (Type 1 Feedback)
+  // These fields track system performance from end-user perspective
+  // Used to calculate system accuracy and identify improvement areas
+  falsePositive             String?                                // System incorrectly flagged non-issues
+  falseNegative             String?                                // System missed actual issues
+  incorrectSummary          String?                                // System provided wrong issue summaries
+  poorSummary               String?                                // System provided low-quality summaries
+  wrongReference            String?                                // System provided incorrect document references
+  poorReference             String?                                // System provided low-quality references
+  unnecessaryRedlines       String?                                // System applied excessive markup
+  incorrectRedlining        String?                                // System applied wrong markup placement
+
+  // ADDITIONAL METADATA
+  // Supporting fields for comprehensive feedback analysis
+  comment                   String?                                // Free-text feedback comments
+  goldenSetSummary          String?                                // Reference summary for accuracy comparison
+  goldenSetReferences       String?                                // Reference citations for validation
+}
